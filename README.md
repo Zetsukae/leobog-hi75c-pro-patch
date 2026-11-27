@@ -18,7 +18,7 @@ An **unofficial** patch that makes Leobog's official **LEOBOG ONE** software wor
 - **More languages:** Français, Português, Español, Deutsch (plus the Korean text that
   ships with the app but was hidden). Pick them in *Settings → Language*.
 - **Purple logo and icons** (window, tray, shortcuts).
-- Shows **"Hi75C Pro (Zetsukae patch)"** in *Settings → Device Info*.
+- Shows the patch and its version as the device model in *Settings → Device Info*, e.g. **"Hi75C Pro (Zetsukae v1.0.1)"**.
 - **Rounded window corners** (24 px). Change `CornerRadius=` in
   `C:\Program Files (x86)\LEOBOG ONE\patch.ini` (0 = square corners).
 - A **Ko-fi** button at the bottom of the side panel, if you'd like to support the project:

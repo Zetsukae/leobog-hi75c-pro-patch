@@ -24,6 +24,13 @@
   #define ProductName "Leobog Hi75C Pro Patch"
 #endif
 #define PatchRepo    "Zetsukae/leobog-hi75c-pro-patch"
+; Shown in Settings -> Device Info -> Device model. LEOBOG ONE cuts it after 28 characters,
+; so fall back to a shorter form if a long version number would not fit.
+#define DeviceName "Hi75C Pro (Zetsukae v" + PatchVersion + ")"
+#if Len(DeviceName) > 28
+  #undef DeviceName
+  #define DeviceName "Hi75C Pro (v" + PatchVersion + ")"
+#endif
 #define PatchAuthor  "Zetsukae"
 #define OfficialZipUrl  "https://cdn.shopify.com/s/files/1/0840/2295/2254/files/LEOBOG_ONE_Setup_v2.0.zip"
 #define OfficialZipSha  "feff04f15b2a67419873072521cbac6f66e6f92c2b5c4bc46df974c183017c18"
@@ -112,7 +119,7 @@ Filename: "{app}\Cfg.ini"; Section: "OPT"; Key: "Lang7"; String: "한국어,Kore
 ; LEOBOG ONE cuts device names after 28 characters, keep Name short.
 ; The 3 lines that turn the Hi75 RGB profile into the Hi75C Pro one.
 Filename: "{#ProfileDir}\KB.ini"; Section: "OPT"; Key: "Psd"; String: "3,0,0,0,0,A3"
-Filename: "{#ProfileDir}\KB.ini"; Section: "OPT"; Key: "Name"; String: "Hi75C Pro ({#PatchAuthor} patch)"
+Filename: "{#ProfileDir}\KB.ini"; Section: "OPT"; Key: "Name"; String: "{#DeviceName}"
 Filename: "{#ProfileDir}\KB.ini"; Section: "OPT"; Key: "ShortName"; String: "Hi75C Pro"
 
 [Icons]
