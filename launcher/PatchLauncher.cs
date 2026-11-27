@@ -259,14 +259,20 @@ sealed class KofiButton : Form
             Opacity = 0; // minimized, in the tray, or still starting
             return;
         }
+        bool raise = Opacity < 1; // just became visible (app opened, restored from tray or minimized)
         if (h != owner)
         {
             if (IntPtr.Size == 8) SetOwner64(Handle, -8, h); else SetOwner32(Handle, -8, h.ToInt32()); // GWLP_HWNDPARENT
             owner = h;
+            raise = true;
         }
         Place(r);
         if (!Visible) Show();
         Opacity = 1;
+        // Setting the owner doesn't reorder windows: Windows only lifts an owned window above its
+        // owner the next time the owner is activated. Our window was created before LEOBOG ONE's,
+        // so it starts underneath; move it to the top ourselves (without taking focus).
+        if (raise) SetWindowPos(Handle, IntPtr.Zero /* HWND_TOP */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // NOSIZE|NOMOVE|NOACTIVATE
         RoundCorners(h, r.R - r.L, r.B - r.T, Math.Min((r.R - r.L) / (double)DesignW, (r.B - r.T) / (double)DesignH));
     }
 
