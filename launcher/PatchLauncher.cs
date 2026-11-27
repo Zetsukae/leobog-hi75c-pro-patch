@@ -59,7 +59,10 @@ static class PatchLauncher
         if (File.Exists(kofi))
         {
             Application.EnableVisualStyles();
-            Application.Run(new KofiButton(kofi));
+            // Rounded window corners (patch.ini CornerRadius, 0 = off), applied by the same window follower.
+            int radius;
+            if (!int.TryParse(Ini(Path.Combine(dir, "patch.ini"), "Patch", "CornerRadius", "24"), out radius)) radius = 24;
+            Application.Run(new KofiButton(kofi, Math.Max(0, Math.Min(radius, 100))));
         }
         updater.Join(TimeSpan.FromSeconds(30)); // let an open update message finish
     }
@@ -123,19 +126,55 @@ sealed class KofiButton : Form
     [DllImport("user32", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetOwner64(IntPtr h, int i, IntPtr v);
     [DllImport("user32", EntryPoint = "SetWindowLongW")] static extern int SetOwner32(IntPtr h, int i, int v);
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [DllImport("user32")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+    [DllImport("user32")] static extern int GetWindowRgnBox(IntPtr h, out RECT r);
+    [DllImport("gdi32")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+    [DllImport("gdi32")] static extern bool DeleteObject(IntPtr o);
+
+    // Rounded corners: LEOBOG ONE's borderless window gets a rounded shape (Windows 11 doesn't
+    // round this kind of window). Re-applied if the window size changes or the app resets it.
+    readonly int cornerRadius;
+    IntPtr roundedWindow = IntPtr.Zero;
+    int roundedW, roundedH;
 
     readonly Timer timer = new Timer { Interval = 150 };
     Process app;
     IntPtr owner = IntPtr.Zero;
     DateTime lastSeen = DateTime.UtcNow;
 
-    public KofiButton(string png)
+    // Windows tells us each time LEOBOG ONE's window moves (EVENT_OBJECT_LOCATIONCHANGE), so the
+    // button follows a drag immediately instead of waiting for the 150 ms timer.
+    delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
+    [DllImport("user32")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint pid, uint tid, uint flags);
+    [DllImport("user32")] static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+    WinEventProc moveProc;   // kept in a field so the garbage collector doesn't free it
+    IntPtr moveHook = IntPtr.Zero;
+    int hookedPid;
+
+    // Hover animation: the cup sways left and right around its base while the mouse is over it,
+    // then settles back smoothly. amp eases 0 -> 1 on hover and back to 0 when the mouse leaves.
+    const float MaxAngle = 12f;          // degrees each side
+    const double SwingPeriod = 0.9;      // seconds for one left-right-left
+    readonly System.Drawing.Image cup;
+    readonly Timer anim = new Timer { Interval = 15 };
+    readonly Stopwatch clock = new Stopwatch();
+    bool hover;
+    double phase, amp, lastT;
+    float angle;
+
+    public KofiButton(string png, int cornerRadius)
     {
+        this.cornerRadius = cornerRadius;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        BackgroundImage = System.Drawing.Image.FromFile(png);
-        BackgroundImageLayout = ImageLayout.Stretch;
+        cup = System.Drawing.Image.FromFile(png);
+        DoubleBuffered = true;
+        MouseEnter += (s, e) => { hover = true; if (!anim.Enabled) { clock.Restart(); lastT = 0; anim.Start(); } };
+        MouseLeave += (s, e) => hover = false;
+        anim.Tick += (s, e) => Animate();
         BackColor = System.Drawing.Color.FromArgb(44, 44, 46);
         Cursor = Cursors.Hand;
         Size = new System.Drawing.Size(BtnSize, BtnSize);
@@ -144,6 +183,37 @@ sealed class KofiButton : Form
         Click += (s, e) => { try { Process.Start(Url); } catch { } };
         timer.Tick += (s, e) => Follow();
         timer.Start();
+    }
+
+    void Animate()
+    {
+        double t = clock.Elapsed.TotalSeconds, dt = t - lastT;
+        lastT = t;
+        // Ease the swing in/out instead of starting or stopping abruptly.
+        amp += ((hover ? 1.0 : 0.0) - amp) * Math.Min(1.0, dt * 6);
+        phase += dt * 2 * Math.PI / SwingPeriod;
+        angle = (float)(MaxAngle * amp * Math.Sin(phase));
+        if (!hover && amp < 0.02)
+        {
+            anim.Stop(); amp = 0; phase = 0; angle = 0;
+        }
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(BackColor);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+        float w = ClientSize.Width, h = ClientSize.Height;
+        // Pivot at the bottom-centre of the cup, so it leans like a cup rocking on a table.
+        float px = w / 2f, py = h * 0.74f;
+        g.TranslateTransform(px, py);
+        g.RotateTransform(angle);
+        g.TranslateTransform(-px, -py);
+        g.DrawImage(cup, 0, 0, w, h);
     }
 
     protected override bool ShowWithoutActivation { get { return true; } }
@@ -173,6 +243,14 @@ sealed class KofiButton : Form
             }
         }
         lastSeen = DateTime.UtcNow;
+        if (app.Id != hookedPid)
+        {
+            if (moveHook != IntPtr.Zero) UnhookWinEvent(moveHook);
+            moveProc = OnWindowMoved;
+            moveHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero,
+                                       moveProc, (uint)app.Id, 0, 0 /* WINEVENT_OUTOFCONTEXT */);
+            hookedPid = app.Id;
+        }
         app.Refresh();
         IntPtr h = app.MainWindowHandle;
         RECT r;
@@ -186,10 +264,46 @@ sealed class KofiButton : Form
             if (IntPtr.Size == 8) SetOwner64(Handle, -8, h); else SetOwner32(Handle, -8, h.ToInt32()); // GWLP_HWNDPARENT
             owner = h;
         }
-        double sx = (r.R - r.L) / (double)DesignW, sy = (r.B - r.T) / (double)DesignH;
-        int size = (int)Math.Round(BtnSize * Math.Min(sx, sy));
-        SetBounds(r.L + (int)Math.Round(BtnX * sx), r.T + (int)Math.Round(BtnY * sy), size, size);
+        Place(r);
         if (!Visible) Show();
         Opacity = 1;
+        RoundCorners(h, r.R - r.L, r.B - r.T, Math.Min((r.R - r.L) / (double)DesignW, (r.B - r.T) / (double)DesignH));
+    }
+
+    // Puts the button at its spot over the side panel of the window at rect r.
+    void Place(RECT r)
+    {
+        double sx = (r.R - r.L) / (double)DesignW, sy = (r.B - r.T) / (double)DesignH;
+        int size = (int)Math.Round(BtnSize * Math.Min(sx, sy));
+        int x = r.L + (int)Math.Round(BtnX * sx), y = r.T + (int)Math.Round(BtnY * sy);
+        if (x == Left && y == Top && size == Width) return;
+        // SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER: move only, don't touch focus or stacking.
+        SetWindowPos(Handle, IntPtr.Zero, x, y, size, size, 0x0004 | 0x0010 | 0x0200);
+    }
+
+    void OnWindowMoved(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (hwnd != owner || idObject != 0 /* OBJID_WINDOW */) return;
+        RECT r;
+        if (GetWindowRect(hwnd, out r) && r.R - r.L >= 600) Place(r);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        if (moveHook != IntPtr.Zero) { UnhookWinEvent(moveHook); moveHook = IntPtr.Zero; }
+        base.OnFormClosed(e);
+    }
+
+    void RoundCorners(IntPtr h, int w, int hgt, double scale)
+    {
+        if (cornerRadius <= 0) return;
+        RECT box;
+        bool hasRegion = GetWindowRgnBox(h, out box) > 1; // 0 = error/none, 1 = empty region
+        if (hasRegion && h == roundedWindow && w == roundedW && hgt == roundedH) return;
+        int d = (int)Math.Round(cornerRadius * 2 * scale);
+        IntPtr rgn = CreateRoundRectRgn(0, 0, w + 1, hgt + 1, d, d);
+        if (rgn == IntPtr.Zero) return;
+        if (SetWindowRgn(h, rgn, true) == 0) { DeleteObject(rgn); return; } // on success Windows owns rgn
+        roundedWindow = h; roundedW = w; roundedH = hgt;
     }
 }

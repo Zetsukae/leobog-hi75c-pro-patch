@@ -97,6 +97,8 @@ Source: "{app}\Dev\kb\RGB\*"; DestDir: "{#ProfileDir}"; \
 ; Read by PatchLauncher.exe. CheckUpdates follows the "updatecheck" task chosen in the wizard.
 Filename: "{app}\patch.ini"; Section: "Patch"; Key: "Version"; String: "{#PatchVersion}"; Flags: uninsdeletesection
 Filename: "{app}\patch.ini"; Section: "Patch"; Key: "Repo"; String: "{#PatchRepo}"
+; Rounded window corners in pixels (0 = square). Kept if the user changed it.
+Filename: "{app}\patch.ini"; Section: "Patch"; Key: "CornerRadius"; String: "24"; Flags: createkeyifdoesntexist
 Filename: "{app}\patch.ini"; Section: "Patch"; Key: "CheckUpdates"; String: "1"; Tasks: updatecheck
 Filename: "{app}\patch.ini"; Section: "Patch"; Key: "CheckUpdates"; String: "0"; Tasks: not updatecheck
 ; Windows INI functions handle Cfg.ini's UTF-16 encoding.
