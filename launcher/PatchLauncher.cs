@@ -265,6 +265,14 @@ sealed class KofiButton : Form
             if (IntPtr.Size == 8) SetOwner64(Handle, -8, h); else SetOwner32(Handle, -8, h.ToInt32()); // GWLP_HWNDPARENT
             owner = h;
             raise = true;
+            navButton = IntPtr.Zero;
+        }
+        double scale = Math.Min((r.R - r.L) / (double)DesignW, (r.B - r.T) / (double)DesignH);
+        RoundCorners(h, r.R - r.L, r.B - r.T, scale);
+        if (!SidePanelVisible(h, r, scale))
+        {
+            Opacity = 0; // "Please connect your device" screen: no side panel, so no button
+            return;
         }
         Place(r);
         if (!Visible) Show();
@@ -273,7 +281,35 @@ sealed class KofiButton : Form
         // owner the next time the owner is activated. Our window was created before LEOBOG ONE's,
         // so it starts underneath; move it to the top ourselves (without taking focus).
         if (raise) SetWindowPos(Handle, IntPtr.Zero /* HWND_TOP */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // NOSIZE|NOMOVE|NOACTIVATE
-        RoundCorners(h, r.R - r.L, r.B - r.T, Math.Min((r.R - r.L) / (double)DesignW, (r.B - r.T) / (double)DesignH));
+    }
+
+    // LEOBOG ONE's main page has a side panel of 50x50 icon buttons (child "Button" windows at
+    // x 7, y 110..342). On the "Please connect your device" screen that page is hidden.
+    // So: the Ko-fi button shows only while one of those side-panel buttons is visible.
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32")] static extern bool IsWindow(IntPtr h);
+    IntPtr navButton = IntPtr.Zero;
+
+    bool SidePanelVisible(IntPtr top, RECT tr, double scale)
+    {
+        if (navButton != IntPtr.Zero && IsWindow(navButton)) return IsWindowVisible(navButton);
+        navButton = IntPtr.Zero;
+        var cls = new StringBuilder(32);
+        EnumChildWindows(top, (c, l) =>
+        {
+            RECT r;
+            if (!GetWindowRect(c, out r)) return true;
+            int x = r.L - tr.L, y = r.T - tr.T, w = r.R - r.L, hh = r.B - r.T;
+            if (x > 30 * scale || y < 90 * scale || y > 400 * scale) return true;          // left column only
+            if (Math.Abs(w - 50 * scale) > 6 || Math.Abs(hh - 50 * scale) > 6) return true; // 50x50 icons
+            cls.Length = 0; GetClassName(c, cls, cls.Capacity);
+            if (cls.ToString() != "Button") return true;
+            navButton = c;
+            return false;
+        }, IntPtr.Zero);
+        return navButton != IntPtr.Zero && IsWindowVisible(navButton);
     }
 
     // Puts the button at its spot over the side panel of the window at rect r.
