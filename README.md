@@ -19,6 +19,9 @@ An **unofficial** patch that makes Leobog's official **LEOBOG ONE** software wor
   ships with the app but was hidden). Pick them in *Settings → Language*.
 - **Purple logo and icons** (window, tray, shortcuts).
 - Shows **"Hi75C Pro (Zetsukae patch)"** in *Settings → Device Info*.
+- A **Ko-fi** button at the bottom of the side panel, if you'd like to support the project:
+  [ko-fi.com/zetsukae](https://ko-fi.com/zetsukae). It's a small window shown by the launcher on top of
+  LEOBOG ONE (so it only appears when the app is opened from the Start menu / desktop shortcut).
 
 ### Install
 1. Download `LEOBOG-Hi75C-Pro-Patch-vX.Y.Z-setup.exe` from the [Releases](../../releases) page.
@@ -89,7 +92,8 @@ installer/
   Text/{fr,pt,es,de}/       Our translations (UTF-16 LE, same format as the app's own)
   branding/                 Purple icon + logo, apply-logo.ps1 (repaints the skin on the user's PC)
   info/before-*.txt         First setup page: everything the setup changes, in 5 languages
-launcher/PatchLauncher.cs   Starts LEOBOG ONE, checks GitHub for a newer patch (once a day)
+launcher/PatchLauncher.cs   Starts LEOBOG ONE, pins the Ko-fi button to its side panel,
+                            checks GitHub for a newer patch (optional, once a day)
 build.ps1                   Builds launcher + setup, optional code signing, SHA-256
 .github/workflows/          Release workflow: tag v1.2.3 -> setup attached to the release
 tools/add_languages.py      Translation table -> Text/*.xml and the Cfg.ini language list

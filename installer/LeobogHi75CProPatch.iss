@@ -85,6 +85,8 @@ Source: "Text\de\text.xml"; DestDir: "{app}\Text\de"; Flags: ignoreversion
 Source: "branding\appico.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; Launcher (our own code): starts LEOBOG ONE and checks GitHub for a newer patch.
 Source: "{#LauncherExe}"; DestDir: "{app}"; DestName: "PatchLauncher.exe"; Flags: ignoreversion
+; Ko-fi button the launcher pins to the bottom of the side panel.
+Source: "branding\kofi.png"; DestDir: "{app}"; Flags: ignoreversion
 Source: "branding\logo_purple.png"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "branding\apply-logo.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 ; Hi75C Pro profile = copy of the official Hi75 RGB profile already on this PC.

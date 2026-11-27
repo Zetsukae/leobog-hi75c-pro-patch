@@ -1,4 +1,5 @@
-// Starts LEOBOG ONE, then (at most once a day) asks GitHub whether a newer version of the
+// Starts LEOBOG ONE, shows a Ko-fi button over the bottom of its side panel while it runs,
+// and (if enabled, at most once a day) asks GitHub whether a newer version of the
 // Hi75C Pro patch exists and offers to open the download page.
 //
 // Reads patch.ini next to this exe (written by the setup):
@@ -44,8 +45,23 @@ static class PatchLauncher
             return;
         }
 
-        try { CheckForUpdate(dir); }
-        catch { /* never bother the user because the update check failed */ }
+        // Update check runs in the background so the Ko-fi button appears right away.
+        var updater = new System.Threading.Thread(() =>
+        {
+            try { CheckForUpdate(dir); }
+            catch { /* never bother the user because the update check failed */ }
+        });
+        updater.IsBackground = true;
+        updater.Start();
+
+        // Ko-fi button pinned to the bottom of LEOBOG ONE's side panel, for as long as the app runs.
+        string kofi = Path.Combine(dir, "kofi.png");
+        if (File.Exists(kofi))
+        {
+            Application.EnableVisualStyles();
+            Application.Run(new KofiButton(kofi));
+        }
+        updater.Join(TimeSpan.FromSeconds(30)); // let an open update message finish
     }
 
     static void CheckForUpdate(string dir)
@@ -89,5 +105,91 @@ static class PatchLauncher
             MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
         if (answer == DialogResult.Yes) Process.Start(url);
         else if (answer == DialogResult.Cancel) WritePrivateProfileString("Update", "Skip", latest.ToString(), state);
+    }
+}
+
+// A small borderless window owned by LEOBOG ONE's main window, placed over the bottom of its
+// side panel. Owned windows move in z-order with their owner and hide when it is minimized.
+// We can't add a real button inside LEOBOG ONE (that would mean modifying Leobog's program).
+sealed class KofiButton : Form
+{
+    const string Url = "https://ko-fi.com/zetsukae";
+    // Position in LEOBOG ONE's own 1200x720 window layout (side panel column is x 0..68).
+    const int DesignW = 1200, DesignH = 720, BtnX = 10, BtnY = 640, BtnSize = 48;
+
+    [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetOwner64(IntPtr h, int i, IntPtr v);
+    [DllImport("user32", EntryPoint = "SetWindowLongW")] static extern int SetOwner32(IntPtr h, int i, int v);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+
+    readonly Timer timer = new Timer { Interval = 150 };
+    Process app;
+    IntPtr owner = IntPtr.Zero;
+    DateTime lastSeen = DateTime.UtcNow;
+
+    public KofiButton(string png)
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        BackgroundImage = System.Drawing.Image.FromFile(png);
+        BackgroundImageLayout = ImageLayout.Stretch;
+        BackColor = System.Drawing.Color.FromArgb(44, 44, 46);
+        Cursor = Cursors.Hand;
+        Size = new System.Drawing.Size(BtnSize, BtnSize);
+        Opacity = 0; // stays invisible until LEOBOG ONE's window is found
+        new ToolTip().SetToolTip(this, "Support Zetsukae on Ko-fi");
+        Click += (s, e) => { try { Process.Start(Url); } catch { } };
+        timer.Tick += (s, e) => Follow();
+        timer.Start();
+    }
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= 0x80 | 0x08000000; // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+            return cp;
+        }
+    }
+
+    void Follow()
+    {
+        if (app == null || app.HasExited)
+        {
+            app = null;
+            foreach (var p in Process.GetProcessesByName("OemDrv")) { app = p; break; }
+            if (app == null)
+            {
+                // LEOBOG ONE closed: give it a few seconds (it may be restarting), then quit.
+                if ((DateTime.UtcNow - lastSeen).TotalSeconds > 5) { timer.Stop(); Close(); }
+                Opacity = 0;
+                return;
+            }
+        }
+        lastSeen = DateTime.UtcNow;
+        app.Refresh();
+        IntPtr h = app.MainWindowHandle;
+        RECT r;
+        if (h == IntPtr.Zero || !IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, out r) || r.R - r.L < 600)
+        {
+            Opacity = 0; // minimized, in the tray, or still starting
+            return;
+        }
+        if (h != owner)
+        {
+            if (IntPtr.Size == 8) SetOwner64(Handle, -8, h); else SetOwner32(Handle, -8, h.ToInt32()); // GWLP_HWNDPARENT
+            owner = h;
+        }
+        double sx = (r.R - r.L) / (double)DesignW, sy = (r.B - r.T) / (double)DesignH;
+        int size = (int)Math.Round(BtnSize * Math.Min(sx, sy));
+        SetBounds(r.L + (int)Math.Round(BtnX * sx), r.T + (int)Math.Round(BtnY * sy), size, size);
+        if (!Visible) Show();
+        Opacity = 1;
     }
 }
