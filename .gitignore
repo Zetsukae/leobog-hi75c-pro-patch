@@ -1,0 +1,25 @@
+# Leobog's own software: never commit (copyright). Use the official installer instead.
+app-patched/
+*.exe
+
+# Raw USB captures record EVERYTHING on the bus, including what you type. Never commit.
+captures/
+*.pcap
+*.pcapng
+
+# Build output: the setup.exe goes in a GitHub Release, not in the repo
+installer/Output/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Local build folder and certificates
+build/
+*.pfx

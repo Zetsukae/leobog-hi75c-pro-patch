@@ -1,0 +1,11 @@
+﻿Patch non officiel pour LEOBOG ONE - sans lien avec Leobog.
+
+Cette installation va :
+- télécharger l'installateur officiel de LEOBOG ONE depuis le site de Leobog (cdn.shopify.com) et vérifier qu'il s'agit du bon fichier ;
+- installer LEOBOG ONE dans C:\Program Files (x86)\LEOBOG ONE (une installation existante est mise à jour) ;
+- fermer LEOBOG ONE s'il est ouvert ;
+- ajouter un profil clavier « Hi75C Pro », les textes français / portugais / espagnol / allemand, ainsi qu'un logo et une icône violets ;
+- remplacer les raccourcis de LEOBOG ONE (menu Démarrer et bureau) par des raccourcis qui ouvrent un petit lanceur.
+
+Le lanceur ne contacte GitHub pour chercher des mises à jour du patch que si vous cochez cette option dans les pages suivantes.
+Rien d'autre n'est envoyé. La désinstallation supprime le patch et LEOBOG ONE.

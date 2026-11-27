@@ -1,0 +1,125 @@
+# Push a tag like v1.0.0  ->  builds LEOBOG-Hi75C-Pro-Patch-v1.0.0-setup.exe and attaches it
+# (plus its .sha256) to the GitHub Release for that tag.
+#
+#   git tag v1.0.0
+#   git push origin v1.0.0
+#
+# Code signing with SignPath Foundation (free for open source, https://signpath.org):
+# once your project is accepted, add in Settings -> Secrets and variables -> Actions:
+#   secret    SIGNPATH_API_TOKEN
+#   variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG
+# Until SIGNPATH_ORGANIZATION_ID is set, releases are built unsigned.
+# SignPath signs the launcher first (it goes inside the setup), then the setup itself.
+# Each signing request waits for manual approval in SignPath.
+#
+# Every release also gets a GitHub build-provenance attestation:
+#   gh attestation verify <setup.exe> --repo <owner>/<repo>
+
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write       # create the release and upload files
+  actions: read         # SignPath reads the uploaded artifacts
+  id-token: write       # build-provenance attestation
+  attestations: write
+
+env:
+  SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      # ---------- 1. launcher ----------
+      - name: Build launcher
+        shell: pwsh
+        run: ./build.ps1 -Version '${{ github.ref_name }}' -Step launcher
+
+      - name: Upload unsigned launcher
+        if: env.SIGN == 'true'
+        id: unsigned-launcher
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/PatchLauncher.exe
+          archive: false
+
+      - name: Sign launcher (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned-launcher.outputs.artifact-id }}
+          skip-decompress: true
+          wait-for-completion: true
+          output-artifact-directory: build/signed-launcher
+
+      - name: Use signed launcher
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item build/signed-launcher/*.exe build/PatchLauncher.exe -Force
+
+      # ---------- 2. setup ----------
+      - name: Build setup
+        shell: pwsh
+        run: ./build.ps1 -Version '${{ github.ref_name }}' -Step setup
+
+      - name: Upload unsigned setup
+        if: env.SIGN == 'true'
+        id: unsigned-setup
+        uses: actions/upload-artifact@v7
+        with:
+          path: installer/Output/*-setup.exe
+          archive: false
+
+      - name: Sign setup (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          skip-decompress: true
+          wait-for-completion: true
+          output-artifact-directory: installer/signed
+
+      - name: Use signed setup and refresh checksum
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $signed = Get-Item installer/signed/*-setup.exe
+          $dest = Join-Path installer/Output $signed.Name
+          Copy-Item $signed.FullName $dest -Force
+          $hash = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($signed.Name)" | Set-Content -Encoding ascii "$dest.sha256"
+
+      # ---------- 3. publish ----------
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: installer/Output/*-setup.exe
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            installer/Output/*-setup.exe
+            installer/Output/*-setup.exe.sha256
+          generate_release_notes: true

@@ -1,0 +1,11 @@
+﻿Parche no oficial para LEOBOG ONE - sin relación con Leobog.
+
+Esta instalación:
+- descargará el instalador oficial de LEOBOG ONE desde el sitio de Leobog (cdn.shopify.com) y comprobará que es el archivo esperado;
+- instalará LEOBOG ONE en C:\Program Files (x86)\LEOBOG ONE (una instalación existente se actualiza);
+- cerrará LEOBOG ONE si está abierto;
+- añadirá un perfil de teclado "Hi75C Pro", textos en francés / portugués / español / alemán y un logotipo e icono morados;
+- sustituirá los accesos directos de LEOBOG ONE (menú Inicio y escritorio) por otros que abren un pequeño lanzador.
+
+El lanzador solo contacta con GitHub para buscar actualizaciones del parche si marcas esa opción en las páginas siguientes.
+No se envía nada más. Al desinstalar se eliminan el parche y LEOBOG ONE.
